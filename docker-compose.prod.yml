@@ -1,0 +1,61 @@
+name: aliantiscrm-prod
+
+services:
+  app:
+    image: aliantiscrm:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      # Las variables NEXT_PUBLIC_* se incrustan en el bundle al compilar.
+      # Si cambias alguna, vuelve a compilar con: ./scripts/deploy.sh
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+        NEXT_PUBLIC_APP_LOCALE: ${NEXT_PUBLIC_APP_LOCALE:-es}
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    # Solo escucha en localhost del host para que todo el tráfico pase
+    # por Cloudflare Tunnel o tu proxy inverso (nginx/Caddy).
+    ports:
+      - '127.0.0.1:${HOST_PORT:-3000}:3000'
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  # Opcional: levanta cloudflared dentro de Docker si defines
+  # CLOUDFLARED_TUNNEL_TOKEN en .env.production y usas `--profile tunnel`.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles:
+      - tunnel
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    network_mode: service:app
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '2'

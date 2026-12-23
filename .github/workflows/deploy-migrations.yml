@@ -1,0 +1,63 @@
+name: Deploy Supabase Migrations
+
+# Aplica automáticamente las migraciones pendientes a Supabase cuando se
+# hace push a `main` tocando `supabase/migrations/**`, o de forma manual
+# desde la pestaña Actions (workflow_dispatch).
+#
+# Secrets requeridos en GitHub (Settings → Secrets and variables → Actions
+# o dentro del Environment `production`):
+#   - SUPABASE_ACCESS_TOKEN  (https://supabase.com/dashboard/account/tokens)
+#   - SUPABASE_PROJECT_REF   (ID del proyecto, p. ej. mmfpjagvztqhflrftbto)
+#   - SUPABASE_DB_PASSWORD   (contraseña de la BD Postgres)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-migrations-production
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: Push migrations to production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check required secrets
+        env:
+          HAS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+          HAS_REF: ${{ secrets.SUPABASE_PROJECT_REF != '' }}
+          HAS_PASS: ${{ secrets.SUPABASE_DB_PASSWORD != '' }}
+        run: |
+          missing=0
+          for var in HAS_TOKEN HAS_REF HAS_PASS; do
+            if [ "${!var}" != "true" ]; then
+              echo "::error::Falta configurar el secret correspondiente ($var) en GitHub (Environment: production o Repository secrets)."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.113.0
+
+      - name: Link project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Push pending migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --include-all
