@@ -59,6 +59,7 @@ Si tu dominio está protegido por **Cloudflare Access** (como `dev.aliantiscrm.c
    - **Action:** `Bypass`
    - **Include:** `Everyone`
 4. Guarda la aplicación.
+5. **En el túnel de Cloudflare (`Public Hostname` / `ingress`):** si el túnel tiene habilitado **Access / JWT validation** en el origen, agrega una regla para `^/api/whatsapp/webhook$` apuntando a `http://127.0.0.1:3000` **antes** de la regla general del dominio y **sin** validación de Access. De lo contrario, `cloudflared` rechazará las peticiones de Meta aunque exista el Bypass en Access.
 
 > El endpoint `/api/whatsapp/webhook` ya valida la firma **HMAC-SHA256** de Meta usando `META_APP_SECRET`, por lo que rechaza cualquier petición no firmada por tu app.
 
